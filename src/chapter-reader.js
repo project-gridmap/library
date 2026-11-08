@@ -1,4 +1,7 @@
-const SCRIPTURE_FONT = '"IBM Plex Serif", Georgia, serif';
+// A chapter reader: zoomed in far enough, the chapters of the prime book become
+// readable, paged passages laid over their cells. Content comes from the host's
+// loadChapter(cell, { signal }) => { verses: string[] }. The library loads no fonts.
+export const DEFAULT_SCRIPTURE_FONT = '"IBM Plex Serif", Georgia, serif';
 
 // Every readable chapter in the prime book can become a passage.
 export function chapterTextLayout(box, viewport, { retained = false, characterWidth = 9, progressive = false } = {}) {
@@ -95,8 +98,9 @@ export function chapterTextPages(verses, width, rows, measure, { numberRatio = 1
   return pages;
 }
 
-export function installChapterDestination(map, { loadChapter, revealContent = false, dwellMs = 240,
-  getRevealZoom = () => 0, onZoom = () => {}, requestIntervalMs = 0 } = {}) {
+export function installChapterReader(map, { loadChapter, revealContent = false, dwellMs = 240,
+  getRevealZoom = () => 0, onZoom = () => {}, requestIntervalMs = 0, scriptureFont = DEFAULT_SCRIPTURE_FONT } = {}) {
+  const SCRIPTURE_FONT = scriptureFont;
   const views = new Map(), bookmarks = new Map();
   let disposed = false, activeId = null, running = 0, lastCamera = null, allowRequests = true, lastRevealZoom;
   let nextRequestAt = 0, requestTimer;
@@ -357,7 +361,7 @@ export function installChapterDestination(map, { loadChapter, revealContent = fa
         view.skeletonKey = skeletonKey;
       }
     }
-  });
+  }, { above: true });
   return () => {
     disposed = true; clearTimeout(requestTimer);
     document.fonts?.removeEventListener('loadingdone', fontsChanged);

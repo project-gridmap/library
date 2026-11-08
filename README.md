@@ -158,6 +158,24 @@ const map = createGridmap({
 });
 ```
 
+## Crossed Cells
+
+Cells passed to `crossedCells` (or `setCrossedCells`) are marked as tried: in
+place of their number or dot they take an X in their selected colour, sized like
+their dot, and a faint wash of that colour (`crossedFillOpacity`, 0.1 by
+default; 0 for none). The ground and cell lines show through, so a crossed cell
+sits in the map rather than on top of it. The X is drawn above the focus veil.
+A crossed cell keeps this look in every state: selected, it takes the selection
+outline and a doubled wash instead of the solid fill; disabled (say, because it
+can't be tried again), it is still refused on tap but isn't faded away, unless
+its whole book (or testament) is disabled: then the wash and lines fade with the
+book like any other cell, and only the X stays lit.
+
+```js
+map.setCrossedCells(['lesson-1.2']);
+map.isCellCrossed('lesson-1.2'); // true
+```
+
 ## Sections
 
 An item can name runs of its cells with `sections` (1-based, inclusive). Set
@@ -347,6 +365,30 @@ book attention restores full names where they fit; chapter groups and numbers
 retain their existing space-based reveal rules. No region geometry changes.
 The library option defaults to false so other applications can adopt the
 experiment explicitly.
+
+### Chapter reader
+
+The chapter reader ships with the library as `installChapterReader(map, options)`
+(the demo below is its reference configuration). It returns a function that
+removes it. It draws above the focus veil, so a chapter being read covers crossed
+marks and host layers beneath it; its boundary and selection outline stay.
+
+```js
+import { createGridmap, installChapterReader } from '@project-gridmap/library';
+
+const map = createGridmap({ /* ... */ semanticZoom: true, maxCellViewportRatio: 1.8 });
+const removeReader = installChapterReader(map, {
+  revealContent: true,          // off by default
+  getRevealZoom: () => 12.5,    // overview-relative zoom; 0 = automatic
+  loadChapter: async (cell, { signal }) => ({ verses: ['In the beginning…', /* … */] }),
+  requestIntervalMs: 2100,      // spacing between requests
+  scriptureFont: '"IBM Plex Serif", Georgia, serif', // the default; the library loads no fonts
+});
+```
+
+A loader error with `retryAfterMs` waits and retries; any other error shows Retry.
+Skeleton rows carry `data-chapter-skeleton` inside `[data-chapter-id][aria-busy="true"]`;
+the host styles their pulse (see the demo's `index.html`).
 
 ### Chapter text experiment
 

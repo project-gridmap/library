@@ -17,3 +17,4 @@ export {
 } from './model.js';
 
 export { Gridmap, createGridmap } from './gridmap.js';
+export { DEFAULT_SCRIPTURE_FONT, activeBook, activeChapter, chapterTextLayout, chapterTextPages, continuationText, installChapterReader } from './chapter-reader.js';

@@ -4,7 +4,7 @@ import { bibleToGridmapData } from './adapters/bible-gridmap-adapter.js';
 import { bibleGameOptions } from './bible-game-config.js';
 import { refineMapAppearance } from './appearance.js';
 import { inspectionDetails, inspectionFromHash, inspectionHash, inspectionPath } from './inspection.js';
-import { installChapterDestination } from './chapter-destination.js';
+import { installChapterReader } from '../src/index.js';
 import { createChapterLoader } from './chapter-source.js';
 
 const $ = (id) => document.getElementById(id);
@@ -122,7 +122,7 @@ async function start() {
   map = createGridmap({ ...refineMapAppearance(options), semanticZoom: true,
     maxCellViewportRatio: readingEnabled ? 1.8 : 0.9,
     container: $('map'), data: bibleToGridmapData(bible, groups) });
-  installChapterDestination(map, {
+  installChapterReader(map, {
     loadChapter: createChapterLoader(),
     requestIntervalMs: 2100,
     revealContent: readingEnabled,

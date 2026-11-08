@@ -301,6 +301,10 @@ export type GridmapOptions = {
   disabledCells?: string[];
   /** 0–1: how much of a disabled cell fades away (into the background, or erased when the background is transparent). Default 0.9: barely visible. */
   disabledOpacity?: number;
+  /** Ids of cells already tried and missed: each keeps the ground and lines beneath it, takes a faint wash of its selected colour and an X in place of its mark. Selected, it keeps that look with a doubled wash and the selection outline (no solid fill); disabled, it is still refused but not faded, unless its whole book is disabled: then it fades with the book and only the X stays lit. */
+  crossedCells?: string[];
+  /** 0–1 strength of a crossed cell's wash. Default 0.1; 0 for none. */
+  crossedFillOpacity?: number;
   theme?: Partial<GridmapTheme>;
   labels?: {
     item?: (item: GridmapItem, map: Gridmap) => string;
@@ -378,6 +382,8 @@ export class Gridmap {
   getFocus(): GridmapFocus;
   setDisabledCells(ids?: Iterable<string>): void;
   isCellDisabled(idOrCell: string | GridmapCell): boolean;
+  setCrossedCells(ids?: Iterable<string>): void;
+  isCellCrossed(idOrCell: string | GridmapCell): boolean;
   setFocus(level: GridmapFocus['level'], value?: string | number | GridmapLayer | GridmapGroup | GridmapItem | GridmapSection | GridmapCell): boolean;
   focusMap(): boolean;
   focusLayer(idOrLayer: string | GridmapLayer): boolean;
@@ -393,3 +399,31 @@ export class Gridmap {
   setCamera(cx: number, cy: number, k: number): void;
   destroy(): void;
 }
+
+export interface GridmapChapter {
+  verses: string[];
+  id?: string;
+  translation?: string;
+  source?: string;
+}
+
+export interface ChapterReaderOptions {
+  /** Returns the chapter's verses; reject with `retryAfterMs` to wait and retry, or any other error to offer Retry. */
+  loadChapter: (cell: GridmapCell, context: { signal: AbortSignal }) => Promise<GridmapChapter>;
+  /** Show chapter text at all. Default false. */
+  revealContent?: boolean;
+  /** Overview-relative zoom (1 = whole map) from which chapters reveal; 0 = automatic by available space. Default 0. */
+  getRevealZoom?: () => number;
+  /** How long a chapter must stay eligible before it loads, in ms. Default 240. */
+  dwellMs?: number;
+  /** Minimum spacing between requests, in ms. Default 0. */
+  requestIntervalMs?: number;
+  /** Called on every render with the overview-relative zoom. */
+  onZoom?: (zoom: number) => void;
+  /** Font for scripture text. Default `"IBM Plex Serif", Georgia, serif`; the library loads no fonts. */
+  scriptureFont?: string;
+}
+
+export const DEFAULT_SCRIPTURE_FONT: string;
+/** Turns the prime book's chapters into readable, paged passages when zoomed in. Returns a function that removes it. */
+export function installChapterReader(map: Gridmap, options: ChapterReaderOptions): () => void;

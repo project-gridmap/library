@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { installChapterDestination } from '../demo/chapter-destination.js';
+import { installChapterReader } from '../src/chapter-reader.js';
 
 class Element {
   style = {}; children = []; attributes = {}; events = [];
@@ -28,7 +28,7 @@ test('paced loading keeps skeletons during service cooldown and retries automati
       toScreenX: (x) => x * 350, toScreenY: (y) => y * 350,
       colourOf: () => '#9d9fd3', theme: { text: '#eee', font: 'monospace' } }); } };
   try {
-    dispose = installChapterDestination(map, { revealContent: true, dwellMs: 1, requestIntervalMs: 100,
+    dispose = installChapterReader(map, { revealContent: true, dwellMs: 1, requestIntervalMs: 100,
       loadChapter: async () => {
         if (++calls === 1) throw Object.assign(new Error('Rate limited'), { retryAfterMs: 100 });
         return { verses: ['The chapter is ready.'] };
@@ -63,9 +63,9 @@ test('natural prime focus waits before fetching, ignores selection, cancels stal
       colourOf: () => '#9d9fd3', theme: { text: '#eee', font: 'monospace' } }); } };
   const loadChapter = (cell, { signal }) => new Promise((resolve, reject) => calls.push({ cell, signal, resolve, reject }));
   try {
-    dispose = installChapterDestination(map, { loadChapter, dwellMs: 10 });
+    dispose = installChapterReader(map, { loadChapter, dwellMs: 10 });
     await wait(20); assert.equal(calls.length, 0); dispose();
-    dispose = installChapterDestination(map, { loadChapter, revealContent: true, dwellMs: 10 });
+    dispose = installChapterReader(map, { loadChapter, revealContent: true, dwellMs: 10 });
     assert.equal(calls.length, 0, 'passing through a chapter must not fetch immediately');
     assert.equal(map.cameraForFocus, originalFocus); assert.equal(map.clampK, originalClamp);
     let preview = map.root.children.at(-1);
@@ -132,7 +132,7 @@ test('only the prime book gets chapter views and requests, with independent page
       colourOf: () => '#9d9fd3', theme: { text: '#eee', font: 'monospace' } }); } };
   const loadChapter = (cell) => new Promise((resolve) => calls.push({ cell, resolve }));
   try {
-    dispose = installChapterDestination(map, { loadChapter, revealContent: true, dwellMs: 10 });
+    dispose = installChapterReader(map, { loadChapter, revealContent: true, dwellMs: 10 });
     await wait(30);
     assert.equal(map.root.children.length, 3, 'every readable cell gets its own view');
     assert.equal(calls.length, 2, 'at most two requests may be in flight');
@@ -184,7 +184,7 @@ test('demo zoom threshold reports overview-relative zoom and updates text admiss
       toScreenX: (x) => x * 400, toScreenY: (y) => y * 400,
       colourOf: () => '#9d9fd3', theme: { text: '#eee', font: 'monospace' } }); } };
   try {
-    dispose = installChapterDestination(map, { revealContent: true, dwellMs: 10,
+    dispose = installChapterReader(map, { revealContent: true, dwellMs: 10,
       getRevealZoom: () => threshold, onZoom: (value) => { reported = value; },
       loadChapter: async () => { requests++; return { verses: ['Chapter text.'] }; } });
     await wait(20);
@@ -215,7 +215,7 @@ test('skeletons and fetching enter at 15×, then compact text scales without the
       toScreenX: (x) => x * zoom, toScreenY: (y) => y * zoom,
       colourOf: () => '#9d9fd3', theme: { font: 'monospace', text: '#eee' } }); } };
   try {
-    dispose = installChapterDestination(map, { revealContent: true, dwellMs: 10, getRevealZoom: () => 15,
+    dispose = installChapterReader(map, { revealContent: true, dwellMs: 10, getRevealZoom: () => 15,
       loadChapter: () => { requests++; return new Promise((done) => { resolve = done; }); } });
     assert.equal(map.root.children.length, 0);
     await wait(20); assert.equal(requests, 0);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { Gridmap } from '../src/gridmap.js';
-import { activeBook, activeChapter, chapterTextLayout, chapterTextPages, continuationText } from '../demo/chapter-destination.js';
+import { activeBook, activeChapter, chapterTextLayout, chapterTextPages, continuationText } from '../src/chapter-reader.js';
 const viewport = { w: 390, h: 700 };
 const first = { id: 'RUT/2', x: 0, y: 0, width: 390, height: 400 };
 const second = { id: 'RUT/3', x: 390, y: 0, width: 390, height: 400 };

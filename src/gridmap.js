@@ -79,6 +79,10 @@ const DEFAULT_OPTIONS = {
   // shows its labels.disabled message instead of selecting it.
   disabledCells: [],
   disabledOpacity: 0.9,
+  // Cells already tried and missed: they keep the map's own ground and lines,
+  // take a faint wash of their selected colour, and an X in place of their mark.
+  crossedCells: [],
+  crossedFillOpacity: 0.1,
   theme: DEFAULT_THEME,
   labels: {},
 };
@@ -160,6 +164,7 @@ export class Gridmap {
     this.resizeObserver = null;
     this.disabled = new Set((this.options.disabledCells ?? []).map(String));
     this.disabledCover = null;
+    this.crossed = new Set((this.options.crossedCells ?? []).map(String));
     this.itemLabelForms = new WeakMap();
     this.divisionLabelAnchors = new WeakMap();
     this.tooltipTimer = null;
@@ -408,6 +413,7 @@ export class Gridmap {
     const before = this.options;
     this.options = mergeOptions({ ...this.options, ...config });
     if (config.disabledCells) this.setDisabledCells(config.disabledCells);
+    if (config.crossedCells) this.setCrossedCells(config.crossedCells);
     // Sections change the geometry, so models built without them are stale.
     const sectionsChanged = Boolean(before.showSections) !== Boolean(this.options.showSections)
       || (this.options.showSections && (before.sectionGap !== this.options.sectionGap
@@ -434,9 +440,28 @@ export class Gridmap {
     return id != null && this.disabled.has(id);
   }
 
+  setCrossedCells(ids = []) {
+    this.crossed = new Set([...ids].map(String));
+    this.options.crossedCells = [...this.crossed];
+    this.disabledCover = null;
+    this.render();
+  }
+
+  isCellCrossed(idOrCell) {
+    const id = typeof idOrCell === 'string' ? idOrCell : idOrCell?.id;
+    return id != null && this.crossed.has(id);
+  }
+
   // Rebuilt lazily: the disabled set and the layout each invalidate it.
   getDisabledCover() {
-    this.disabledCover ??= coverCells(this.model, this.disabled);
+    // A crossed cell on its own keeps its look when disabled (still refused, not
+    // erased), but a book or testament that fades as a whole takes it along; only
+    // its X, drawn above, stays lit.
+    if (!this.disabledCover) {
+      const cover = coverCells(this.model, this.disabled);
+      if (this.crossed?.size) cover.rects = cover.rects.filter((r) => r.cells || !this.crossed.has(r.id));
+      this.disabledCover = cover;
+    }
     return this.disabledCover;
   }
 
@@ -1105,7 +1130,8 @@ export class Gridmap {
     ctx.globalAlpha = 1;
 
     const selected = this.state.selected;
-    // The selected cell remains the light peak, with a precise flat fill.
+    // The selected cell remains the light peak, with a precise flat fill; a
+    // crossed one keeps its wash and X, and takes only the outline.
     if (selected) {
       const colour = this.selectedColourOf(selected);
       ctx.strokeStyle = colour;
@@ -1113,7 +1139,7 @@ export class Gridmap {
       ctx.globalAlpha = 1;
       ctx.beginPath();
       rect(selected);
-      ctx.fill();
+      if (!this.crossed?.has(selected.id)) ctx.fill();
       ctx.lineWidth = 1.25;
       ctx.shadowColor = colour;
       ctx.shadowBlur = 12 * glow;
@@ -1121,6 +1147,7 @@ export class Gridmap {
       ctx.shadowBlur = 0;
     }
 
+    this.renderCrossedFill(ctx, rect, onScreen);
     if (this.options.showMarks) this.renderMarks(ctx, X, Y, onScreen, attention);
     this.renderDisabled(ctx, rect, onScreen);
 
@@ -1142,6 +1169,8 @@ export class Gridmap {
     this.layers.forEach(paint);
 
     this.renderVeil(ctx, rect);
+    // Above the veil, so where's been tried stays legible wherever focus closes in
+    this.renderCrosses(ctx, X, Y, onScreen, helpers.markRadius);
     this.layersAbove.forEach(paint);
     this.renderLabels(X, Y, attention);
     if (this.labelBackground() === 'transparent') this.cutBehindLabels(ctx);
@@ -1209,7 +1238,7 @@ export class Gridmap {
       const dotColour = this.part('marks').coloured ? numberColour
         : surfaceColour(this.colourOf(item, null), theme.text, this.options.dotTint);
       for (const cell of item.cells) {
-        if (!onScreen(cell)) continue;
+        if (!onScreen(cell) || this.crossed?.has(cell.id)) continue;
         const chosen = cell === this.state.selected;
         const strong = cell === active || chosen;
         const context = this.isCellDisabled(cell) ? 0 : markerAttention(cell, attention);
@@ -1240,6 +1269,48 @@ export class Gridmap {
 
     this.renderMarkEmphasis(ctx, X, Y, useNumbers, dot, active);
     ctx.globalAlpha = 1;
+  }
+
+  // A crossed cell keeps the ground and lines beneath it, with only a faint wash of
+  // its selected colour, doubled while it is selected (it takes no solid fill).
+  renderCrossedFill(ctx, rect, onScreen) {
+    if (!this.crossed.size) return;
+    const opacity = Math.min(1, Math.max(0, Number(this.options.crossedFillOpacity) || 0));
+    if (!opacity) return;
+    ctx.save();
+    for (const cell of this.crossedOnScreen(onScreen)) {
+      ctx.globalAlpha = Math.min(1, cell === this.state.selected ? opacity * 2 : opacity);
+      ctx.fillStyle = this.selectedColourOf(cell);
+      ctx.beginPath();
+      rect(cell);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // The X is the size of the cell's dot (its value, scaled with the zoom), in its
+  // selected colour, selected or not (a crossed cell never takes the dark fill).
+  renderCrosses(ctx, X, Y, onScreen, markRadius) {
+    if (!this.crossed.size) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 1;
+    for (const cell of this.crossedOnScreen(onScreen)) {
+      const room = Math.min(cell.width, cell.height) * this.camera.k;
+      const arm = Math.min(room * 0.36, Math.max(1.5, markRadius(cell) + 1));
+      ctx.strokeStyle = this.selectedColourOf(cell);
+      ctx.lineWidth = Math.max(1, Math.min(2.25, arm * 0.45));
+      const cx = X(cell.centerX), cy = Y(cell.centerY);
+      ctx.beginPath();
+      ctx.moveTo(cx - arm, cy - arm); ctx.lineTo(cx + arm, cy + arm);
+      ctx.moveTo(cx + arm, cy - arm); ctx.lineTo(cx - arm, cy + arm);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  crossedOnScreen(onScreen) {
+    return this.model.cells.filter((cell) => this.crossed.has(cell.id) && onScreen(cell));
   }
 
   activeMarker() {
