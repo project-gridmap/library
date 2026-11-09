@@ -131,3 +131,76 @@ test('layers can paint above the focus veil, with a mark radius to size by', () 
   map.render();
   assert.deepEqual(order, ['below', 'veil']);
 });
+
+test('clearSelection drops the selection quietly', () => {
+  const map = Object.assign(Object.create(Gridmap.prototype), { state: { selected: { id: 'a' } }, render() { this.rendered = true; }, emit() { throw new Error('no event expected'); } });
+  assert.equal(map.clearSelection(), true);
+  assert.equal(map.state.selected, null);
+  assert.equal(map.rendered, true);
+  assert.equal(map.clearSelection(), false);
+});
+
+test("resizeAnchor 'screen' keeps a moved camera's view in place as the container's edges move", () => {
+  const hadWindow = 'window' in globalThis;
+  globalThis.window ??= { devicePixelRatio: 1 };
+  let rect = { left: 0, top: 100, width: 300, height: 400 };
+  const map = Object.assign(Object.create(Gridmap.prototype), {
+    destroyed: false, model: { layout: 'fit:0.7' }, options: { resizeAnchor: 'screen' },
+    camera: { cx: 500, cy: 500, k: 2, free: true },
+    container: { clientWidth: 300, clientHeight: 400, getBoundingClientRect: () => rect },
+    canvas: { width: 0, height: 0 }, layoutName: () => 'fit:0.7', render() {}, emitCamera() {},
+  });
+  const screenY = (wy) => (wy - map.camera.cy) * map.camera.k + rect.top + rect.height / 2;
+  map.resize();
+  const before = screenY(520);
+  // the room above gives way: the container's top rises 60px and it grows by 60px
+  rect = { left: 0, top: 40, width: 300, height: 460 };
+  map.container.clientHeight = 460;
+  map.resize();
+  assert.ok(Math.abs(screenY(520) - before) < 1e-9);
+  assert.equal(map.camera.k, 2);
+  if (!hadWindow) delete globalThis.window;
+});
+
+test('holding the current fit ratio keeps the camera', () => {
+  let relaid = 0;
+  const map = Object.assign(Object.create(Gridmap.prototype), {
+    options: { layout: 'fit', theme: {}, labels: {}, colours: {} }, model: { layout: 'fit:0.7' },
+    camera: { cx: 1, cy: 2, k: 3, free: true },
+    layoutName: () => 'fit:0.7', useLayout() { relaid++; }, prepareMarks() {}, render() {},
+  });
+  map.setConfig({ fitRatios: [0.7] });
+  assert.equal(relaid, 0);
+  assert.deepEqual([map.camera.cx, map.camera.cy, map.camera.k], [1, 2, 3]);
+  map.layoutName = () => 'fit:1';
+  map.setConfig({ fitRatios: [1] });
+  assert.equal(relaid, 1);
+});
+
+test('a glide follows the frame when the container is resized on the way', () => {
+  const frames = [];
+  const had = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame, mm: globalThis.matchMedia };
+  globalThis.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.matchMedia = undefined;
+  try {
+    let fit = { cx: 0, cy: 0, k: 2 };
+    const map = Object.assign(Object.create(Gridmap.prototype), {
+      model: { layers: [], groups: [], items: [], sections: [], cells: [] }, glide: null, destroyed: false,
+      camera: { cx: 0, cy: 0, k: 2, free: false },
+      enterFocus() {}, emit() {}, render() {}, emitCamera() {}, cameraForFocus: () => ({ ...fit }),
+    });
+    assert.equal(map.glideTo('map', undefined, { duration: 100 }), true);
+    frames.shift()(0);
+    // the container halves mid-way, so the fit halves too
+    fit = { cx: 0, cy: 0, k: 1 };
+    frames.shift()(50);
+    assert.ok(map.camera.k < 2 && map.camera.k > 1, 'mid-way it is already zooming out towards the smaller fit');
+    frames.shift()(100);
+    assert.equal(map.camera.k, 1);
+  } finally {
+    globalThis.requestAnimationFrame = had.raf;
+    globalThis.cancelAnimationFrame = had.caf;
+    globalThis.matchMedia = had.mm;
+  }
+});

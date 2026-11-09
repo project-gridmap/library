@@ -249,7 +249,7 @@ export type GridmapOptions = {
    * Any other value: that world from `worlds`.
    */
   layout?: 'auto' | 'fit' | string;
-  /** World shapes (width / height) the 'fit' layout may use. Defaults to DEFAULT_FIT_RATIOS. */
+  /** World shapes (width / height) the 'fit' layout may use. Defaults to DEFAULT_FIT_RATIOS. Setting it only re-lays the map out (and resets the camera) when the shape changes, so `[model.fitRatio]` holds the current shape in place. */
   fitRatios?: number[];
   colours?: Record<string, string>;
   /** Optional tones for borders, labels and section partitions, keyed like colours. Surfaces and markers retain colours. */
@@ -274,6 +274,8 @@ export type GridmapOptions = {
   relativeMarkSize?: boolean;
   markMaxSize?: number;
   numberMinPx?: number;
+  /** How a moved camera follows a container resize: 'auto' keeps the view's centre (the top edge for a toolbar's height change); 'screen' keeps everything where it is on screen as the edges move. Default 'auto'. */
+  resizeAnchor?: 'auto' | 'screen';
   /** Maximum nominal cell size relative to the viewport's shorter side. Default 0.9. */
   maxCellViewportRatio?: number;
   itemLabels?: 'short' | 'full';
@@ -395,6 +397,8 @@ export class Gridmap {
   focusItem(idOrItem: string | GridmapItem): boolean;
   focusCell(idOrCell: string | GridmapCell): boolean;
   selectCell(idOrCell: string | GridmapCell): boolean;
+  /** Clears the selection (no event); false if nothing was selected. */
+  clearSelection(): boolean;
   /** Places the camera: world point (cx, cy) at the centre, at scale k (screen px per world unit). It stays put until the next focus. */
   setCamera(cx: number, cy: number, k: number): void;
   destroy(): void;

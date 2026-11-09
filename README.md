@@ -176,6 +176,16 @@ map.setCrossedCells(['lesson-1.2']);
 map.isCellCrossed('lesson-1.2'); // true
 ```
 
+`clearSelection()` removes the selection without choosing another cell and emits no event.
+
+### Holding the map through a resize
+
+A host that grows or shrinks the map's container (making room for, or taking it back from, the page around it) can
+hold the map steady: `setConfig({ fitRatios: [map.getModel().fitRatio] })` keeps the current shape, so the 'fit'
+layout can't rearrange it, and only re-lays the map out when the shape would change, so the camera stays put.
+`resizeAnchor: 'screen'` keeps a moved camera's view exactly in place on screen as the container's edges move, so
+the map simply gains or loses room around what the visitor is looking at.
+
 ## Sections
 
 An item can name runs of its cells with `sections` (1-based, inclusive). Set

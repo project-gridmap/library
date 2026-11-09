@@ -75,6 +75,10 @@ const DEFAULT_OPTIONS = {
   // Section labels' font size in px. Larger labels need deeper padding before
   // they show, and take more of their section's width.
   sectionLabelSize: null, // automatic: 10 px, or 11 px in phone-sized containers
+  // How a moved camera follows a resize of the container: 'auto' keeps the
+  // view's centre (and its top edge, for a toolbar's height change); 'screen'
+  // keeps everything exactly where it is on screen as the container's edges move.
+  resizeAnchor: 'auto',
   // Cells that can't be selected: veiled almost to nothing, and a tap on one
   // shows its labels.disabled message instead of selecting it.
   disabledCells: [],
@@ -354,8 +358,17 @@ export class Gridmap {
       return;
     }
 
-    // keep what's at the top of the map where it is, the edge a toolbar doesn't move
-    if (toolbar && this.camera.free) this.camera.cy += (h - this.lastViewport.h) / (2 * this.camera.k);
+    const rect = this.container.getBoundingClientRect?.() ?? null;
+    const last = this.lastRect;
+    if (this.options.resizeAnchor === 'screen' && this.camera.free && rect && last) {
+      // keep each world point at the same place on screen: the camera moves with the container's centre
+      this.camera.cx += ((rect.left + rect.width / 2) - (last.left + last.width / 2)) / this.camera.k;
+      this.camera.cy += ((rect.top + rect.height / 2) - (last.top + last.height / 2)) / this.camera.k;
+    } else if (toolbar && this.camera.free) {
+      // keep what's at the top of the map where it is, the edge a toolbar doesn't move
+      this.camera.cy += (h - this.lastViewport.h) / (2 * this.camera.k);
+    }
+    this.lastRect = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
     this.lastViewport = { w, h };
 
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -420,7 +433,10 @@ export class Gridmap {
         || before.sectionPadding !== this.options.sectionPadding
         || before.sectionFrame !== this.options.sectionFrame));
     if (sectionsChanged) this.rebuildModels();
-    if (sectionsChanged || 'layout' in config || 'fitRatios' in config) {
+    // New fit ratios only re-lay the map out when they change its shape: holding the current shape (fitRatios: [it])
+    // keeps the camera, and the visitor's place on the map, where they are
+    const reshaped = 'fitRatios' in config && this.model && this.layoutName() !== this.model.layout;
+    if (sectionsChanged || 'layout' in config || reshaped) {
       this.useLayout(this.layoutName());
       return;
     }
@@ -687,7 +703,10 @@ export class Gridmap {
     this.cancelGlide();
     const start = from ? cameraOf(from) : cameraOf(this.camera);
     this.enterFocus(focus);
-    const end = this.cameraForFocus();
+    // where the focus puts the camera, worked out afresh each frame: a glide that runs while the container is resized
+    // (a page making room around the map) follows the frame, zooming out as it shrinks, rather than heading for the
+    // camera the old size called for and snapping at the end
+    let end = this.cameraForFocus();
     this.emit('focusChange', focus);
     const still = !(duration > 0) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const place = (camera, free, source) => {
@@ -707,6 +726,7 @@ export class Gridmap {
       const t = Math.min(1, (now - glide.began) / duration);
       if (t < 1) {
         const e = easeInOut(t);
+        end = this.cameraForFocus();
         glide.frame = requestAnimationFrame(step);
         place({ cx: start.cx + (end.cx - start.cx) * e, cy: start.cy + (end.cy - start.cy) * e, k: start.k * (end.k / start.k) ** e }, true, 'glide');
       } else {
@@ -752,6 +772,14 @@ export class Gridmap {
     if (!cell) return false;
     this.state.selected = cell;
     this.emit('selectCell', cell);
+    this.render();
+    return true;
+  }
+
+  // Clears the selection without selecting anything else; emits nothing, as it's the host's own doing
+  clearSelection() {
+    if (!this.state.selected) return false;
+    this.state.selected = null;
     this.render();
     return true;
   }
