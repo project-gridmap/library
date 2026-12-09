@@ -136,7 +136,7 @@ export function installChapterReader(map, { loadChapter, revealContent = false, 
     skeleton.setAttribute('data-chapter-skeleton', '');
     Object.assign(skeleton.style, { width: '100%', overflow: 'hidden' });
     retry.type = 'button'; retry.textContent = 'Retry';
-    Object.assign(retry.style, { minHeight: '44px', pointerEvents: 'auto', textDecoration: 'underline' });
+    Object.assign(retry.style, { minHeight: '44px', pointerEvents: 'auto', cursor: 'pointer', textDecoration: 'underline' });
     const footer = document.createElement('nav'), previous = document.createElement('button'), next = document.createElement('button'), pageLabel = document.createElement('span');
     footer.setAttribute('aria-label', `${cell.itemLabel} ${cell.label} pages`);
     Object.assign(footer.style, { display: 'flex', height: '56px', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px' });
@@ -151,7 +151,7 @@ export function installChapterReader(map, { loadChapter, revealContent = false, 
     Object.assign(pageLabel.style, { fontWeight: '500', fontVariantNumeric: 'tabular-nums', letterSpacing: '.02em', whiteSpace: 'nowrap' });
     previous.setAttribute('aria-label', 'Previous chapter page'); next.setAttribute('aria-label', 'Next chapter page');
     for (const button of [previous, next, retry]) {
-      Object.assign(button.style, { minWidth: '44px', minHeight: '44px', pointerEvents: 'auto' });
+      Object.assign(button.style, { minWidth: '44px', minHeight: '44px', pointerEvents: 'auto', cursor: 'pointer' });
       if (button !== retry) button.style.fontSize = '22px';
       for (const type of ['pointerdown', 'pointerup', 'click', 'dblclick']) button.addEventListener(type, (event) => event.stopPropagation());
     }

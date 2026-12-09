@@ -8,14 +8,30 @@ export function fitLabel(candidates, available, previous, buffer = 6) {
 }
 
 // Group identity comes first. A range is supplementary detail, and fragments
-// of a name are never substituted for a meaningful full or editorial name.
-export function fitSectionLabel(section, available, measure, range, showRange) {
+// of a name are never substituted for a meaningful full or editorial name,
+// except with `truncate` (the one group being looked at): then the shortest
+// name is cut, at a word boundary where one leaves enough, and marked with "…".
+export function fitSectionLabel(section, available, measure, range, showRange, { truncate = false, minChars = 4 } = {}) {
   const names = [section.label, section.shortLabel].filter(Boolean);
   const name = names.find((candidate) => measure(candidate.toUpperCase()) <= available);
-  if (!name) return null;
+  if (!name) return truncate ? truncateSectionName(names, available, measure, minChars) : null;
   const text = name.toUpperCase();
   const tail = showRange && measure(`${text} ${range}`) + 6 <= available ? ` ${range}` : '';
   return { name: text, tail };
+}
+
+function truncateSectionName(names, available, measure, minChars) {
+  if (!names.length) return null;
+  const source = names.map((name) => name.toUpperCase())
+    .reduce((shortest, name) => (name.length < shortest.length ? name : shortest));
+  let end = source.length - 1;
+  while (end >= minChars && measure(`${source.slice(0, end).trimEnd()}…`) > available) end -= 1;
+  if (end < minChars) return null;
+  // Prefer ending on a whole word when that keeps most of what fits.
+  const space = source.lastIndexOf(' ', end);
+  const cut = space >= minChars && space >= end * 0.6 ? space : end;
+  const text = source.slice(0, cut).replace(/[\s&,:;–-]+$/u, '');
+  return text.length >= minChars ? { name: `${text}…`, tail: '', truncated: true } : null;
 }
 
 // Find free space along an existing horizontal region boundary. Captions yield

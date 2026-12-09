@@ -58,6 +58,8 @@ const DEFAULT_OPTIONS = {
   selectedColours: {},
   relativeMarkSize: true,
   markMaxSize: 0.4,
+  // An open hand over the map (closed while dragging) says it can be panned and zoomed; false leaves the cursor alone.
+  grabCursor: true,
   numberMinPx: 8,
   maxCellViewportRatio: 0.9,
   itemLabels: 'short',
@@ -198,6 +200,7 @@ export class Gridmap {
       fontFamily: this.options.theme.font,
       color: this.options.theme.text,
     });
+    this.updateCursor();
 
     this.canvas = createElement('canvas', { class: 'gridmap-canvas' }, this.root);
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' });
@@ -427,6 +430,7 @@ export class Gridmap {
     this.options = mergeOptions({ ...this.options, ...config });
     if (config.disabledCells) this.setDisabledCells(config.disabledCells);
     if (config.crossedCells) this.setCrossedCells(config.crossedCells);
+    if ('grabCursor' in config) this.updateCursor();
     // Sections change the geometry, so models built without them are stale.
     const sectionsChanged = Boolean(before.showSections) !== Boolean(this.options.showSections)
       || (this.options.showSections && (before.sectionGap !== this.options.sectionGap
@@ -676,7 +680,7 @@ export class Gridmap {
     this.state.hover = null;
     this.pressedCell = null;
     this.showTooltip(null);
-    this.root.style.cursor = '';
+    this.updateCursor();
   }
 
   setFocus(level, value = null) {
@@ -825,6 +829,7 @@ export class Gridmap {
       moved,
     };
     this.gesture = null;
+    this.updateCursor();
   }
 
   startGesture() {
@@ -889,7 +894,10 @@ export class Gridmap {
     if (this.drag && this.pointers.has(event.pointerId)) {
       const dx = event.clientX - this.drag.startX;
       const dy = event.clientY - this.drag.startY;
-      if (Math.hypot(dx, dy) > 4) this.drag.moved = true;
+      if (!this.drag.moved && Math.hypot(dx, dy) > 4) {
+        this.drag.moved = true;
+        this.updateCursor();
+      }
       if (this.drag.moved) {
         this.clearPressedCell();
         this.clearHover();
@@ -902,7 +910,7 @@ export class Gridmap {
     const hover = this.hitTest(point.x, point.y);
     if (hover !== this.state.hover) {
       this.state.hover = hover;
-      this.root.style.cursor = hover && this.isCellDisabled(hover) ? 'not-allowed' : '';
+      this.updateCursor();
       this.emit('hoverCell', hover);
       this.render();
     }
@@ -929,6 +937,7 @@ export class Gridmap {
 
     this.drag = null;
     this.gesture = null;
+    this.updateCursor();
 
     if (wasTap) {
       const cell = this.hitTest(point.x, point.y);
@@ -966,6 +975,28 @@ export class Gridmap {
 
     this.drag = null;
     this.gesture = null;
+    this.updateCursor();
+  }
+
+  // Open hand over the map, closed while a pointer holds or pinches it, not-allowed over a disabled cell.
+  // Open hand over the map; once cells are legible (their numbers showing), a
+  // pointing hand over one that can be picked. A closed hand once a press
+  // becomes a drag or pinch (a click stays a click), not-allowed over a disabled cell.
+  updateCursor() {
+    if (!this.root?.style) return;
+    const grab = this.options?.grabCursor ?? true;
+    const hover = this.state?.hover;
+    const cursor = this.drag?.moved || this.gesture ? (grab ? 'grabbing' : '')
+      : hover && this.isCellDisabled(hover) ? 'not-allowed'
+        : !grab ? ''
+          : hover && this.cellsLegible(hover) ? 'pointer' : 'grab';
+    if (this.root.style.cursor !== cursor) this.root.style.cursor = cursor;
+  }
+
+  // Close enough to tell cells apart: numbers showing, or (for dot marks) a cell 24 px across.
+  cellsLegible(cell) {
+    if (this.options.markType === 'number') return this.useNumbers();
+    return Math.min(cell.width, cell.height) * (this.camera?.k ?? 0) >= 24;
   }
 
   clearPressedCell() {
@@ -977,7 +1008,7 @@ export class Gridmap {
   clearHover() {
     if (!this.state.hover) return;
     this.state.hover = null;
-    this.root.style.cursor = '';
+    this.updateCursor();
     this.showTooltip(null);
     this.emit('hoverCell', null);
   }
@@ -1034,6 +1065,8 @@ export class Gridmap {
 
   render() {
     if (!this.model || this.destroyed) return;
+    // Zooming across the legibility threshold changes the cursor under a still mouse.
+    this.updateCursor();
     const { w, h } = this.viewport();
     const ctx = this.ctx;
     const theme = this.options.theme;
@@ -1586,41 +1619,119 @@ export class Gridmap {
     if (this.options.showSections) this.renderSectionLabels(X, Y, cover, faded, occupied, attention);
   }
 
+  // The section the reader is looking at, once chapter numbers are legible:
+  // the inspected one if it is on screen, else the one under the viewport's
+  // centre, else the nearest on screen. Null at overview zoom.
+  lookedAtSection(attention = this.attentionState()) {
+    if (!this.useNumbers()) return null;
+    const { w, h } = this.viewport();
+    const onScreen = (s) => this.toScreenX(s.x + s.width) > 0 && this.toScreenX(s.x) < w
+      && this.toScreenY(s.y + s.height) > 0 && this.toScreenY(s.y) < h;
+    const labelled = this.model.sections.filter((s) => s.label && onScreen(s));
+    if (attention.section && labelled.includes(attention.section)) return attention.section;
+    const cx = this.camera.cx, cy = this.camera.cy;
+    const distance = (s) => Math.hypot(Math.max(s.x - cx, 0, cx - s.x - s.width), Math.max(s.y - cy, 0, cy - s.y - s.height));
+    return labelled.reduce((best, s) => (!best || distance(s) < distance(best) ? s : best), null);
+  }
+
   // Small labels on each named section's top border, like the item label on
   // the item's: in the item's colour, muted. They sit in the item's padding,
   // so they show only once the padding is deep enough to hold one clear of
-  // the item label, and where the text fits.
+  // the item label, and where the text fits. At overview zoom a name must fit
+  // within two-thirds of its own section. Once chapter numbers are legible,
+  // labels may run along the border to the item's edge, nearest the looked-at
+  // section first; that one may also be shortened with "…" and is pinned to
+  // the top of the view when its border scrolls away.
   renderSectionLabels(X, Y, cover, faded, occupied = [], attention = this.attentionState()) {
     const k = this.camera.k;
+    const { w: viewW, h: viewH } = this.viewport();
     const labelSection = this.options.labels.section;
     const size = this.labelSizes().section;
+    const height = size * 1.2;
     const weight = this.options.theme.sectionLabelWeight ?? 400;
     this.ctx.font = `${weight} ${size}px ${this.options.theme.font}`;
     const measure = (text) => this.ctx.measureText(text.toUpperCase()).width + Math.max(0, text.length - 1) * size * 0.06;
-    for (const section of this.model.sections) {
+    const close = this.useNumbers();
+    const lookedAt = close ? this.lookedAtSection(attention) : null;
+    const centre = (s) => Math.hypot(s.x + s.width / 2 - this.camera.cx, s.y + s.height / 2 - this.camera.cy);
+    const sections = close
+      ? [...this.model.sections].sort((a, b) => (b === lookedAt) - (a === lookedAt) || centre(a) - centre(b))
+      : this.model.sections;
+    const collides = (box) => occupied.some((other) => box.x < other.x + other.width + 4 && box.x + box.width + 4 > other.x
+      && box.y < other.y + other.height + 4 && box.y + box.height + 4 > other.y);
+    // The free run along a label line from `from`, stepping past labels already
+    // placed there, up to `to`.
+    const freeRun = (from, to, y) => {
+      const blockers = occupied.filter((o) => y < o.y + o.height + 4 && y + height + 4 > o.y)
+        .sort((a, b) => a.x - b.x);
+      let start = from;
+      for (const o of blockers) {
+        if (o.x + o.width + 4 <= start) continue;
+        if (o.x - 4 >= start) return { start, end: Math.min(to, o.x - 4) };
+        start = o.x + o.width + 4;
+      }
+      return { start, end: to };
+    };
+
+    for (const section of sections) {
       if (!section.label) continue;
       const item = this.model.items[section.itemIndex];
-      if (item.sectionPadding * k < size * 1.2 + 2) continue;
-      const w = section.width * k;
+      const primary = section === lookedAt;
+      const top = Y(section.y) - size * 0.6;
+      const bottom = Y(section.y + section.height);
+      // Pinned while the border is above the view and the section still fills enough of it.
+      const pinned = primary && top < 4 && bottom > height + 12;
+      const shallow = item.sectionPadding * k < size * 1.2 + 2;
+      // Too shallow a padding for a label of its own: the looked-at section of
+      // an item's top row joins the item label's line, after the item's name.
+      const onItemLine = primary && !pinned && shallow && Math.abs(section.y - (item.inner?.y ?? section.y)) < 1e-6;
+      if (shallow && !pinned && !onItemLine) continue;
+      const y = pinned ? Math.min(4, bottom - height - 8)
+        : onItemLine ? Y(item.y) - height / 2 : top;
+      if (!pinned && (y + height < 0 || y > viewH)) continue;
       // Reserve a clear line tail; reveal a complete group name only when it fits.
-      const budget = w * 2 / 3;
-      const available = budget - 18;
       const first = item.cells[section.start - 1]?.label ?? section.start;
       const last = item.cells[section.end - 1]?.label ?? section.end;
       const range = section.start === section.end ? `(${first})` : `(${first}–${last})`;
       const showRange = item.sectionPadding * k >= size * 2.4 + 4;
       const custom = typeof labelSection === 'function' ? labelSection(section, this) : null;
       if (typeof labelSection === 'function' && !custom) continue;
-      const chosen = fitSectionLabel(custom ? { label: String(custom) } : section,
-        available, measure, range, showRange && !custom);
-      if (!chosen) continue;
-      const { name, tail } = chosen;
-      const box = {
-        x: X(section.x) + 6, y: Y(section.y) - size * 0.6,
-        width: measure(name + tail) + 8, height: size * 1.2,
-      };
-      if (occupied.some((other) => box.x < other.x + other.width + 4 && box.x + box.width + 4 > other.x
-        && box.y < other.y + other.height + 4 && box.y + box.height + 4 > other.y)) continue;
+      const named = custom ? { label: String(custom) } : section;
+      const fit = (room) => fitSectionLabel(named, room - 18, measure, range, showRange && !custom, { truncate: primary });
+
+      // Where the label may go, best first: along its own top border (two-thirds
+      // of the section at overview zoom; to the item's edge or the next label
+      // once numbers are legible), then, for the looked-at section, ending at
+      // its own right edge and reaching back over its neighbours.
+      const places = [];
+      if (!close) {
+        places.push({ x: X(section.x) + 6, budget: section.width * k * 2 / 3 });
+      } else {
+        const left = X(section.x), right = X(section.x + section.width);
+        const from = primary ? Math.max(left + 6, 6) : left + 6;
+        const run = freeRun(from, Math.min(X(item.x + item.width), primary ? viewW : Infinity) - 6, y);
+        // It may step past a label already on the line, but not out of its own section.
+        if (run.start === from || run.start <= right - 24) places.push({ x: run.start, budget: run.end - run.start });
+        if (primary) {
+          const shortest = Math.min(...[named.label, named.shortLabel].filter(Boolean)
+            .map((text) => measure(String(text).toUpperCase())));
+          const end = Math.min(right, viewW) - 2;
+          const start = Math.max(X(item.x) + 6, 6, end - shortest - 26);
+          if (start < from) places.push({ x: start, budget: end - start });
+        }
+      }
+      let placed = null;
+      for (const place of places) {
+        const label = fit(place.budget);
+        if (!label) continue;
+        const candidate = { ...place, label, box: { x: place.x, y, width: measure(label.name + label.tail) + 8, height } };
+        if (collides(candidate.box)) continue;
+        if (!label.truncated) { placed = candidate; break; }
+        placed ??= candidate;
+      }
+      if (!placed) continue;
+      const { name, tail } = placed.label;
+      const { box, budget } = placed;
       occupied.push(box);
 
       // The name leads; the range is dimmer still.

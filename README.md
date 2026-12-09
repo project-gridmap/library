@@ -132,6 +132,16 @@ Set `theme.background` to `'transparent'` (or any fully transparent colour) to d
 page behind it. Disabled cells and the focus veil then fade by erasing, and labels cut the lines behind them
 instead of sitting on a box. Set `theme.labelBackground` to keep a box.
 
+## Cursor
+
+With a mouse, the map shows an open hand (`grab`) to say it can be panned and
+zoomed. Once cells are legible (numbers showing with `markType: 'number'`, else
+cells 24 px across), a cell that can be picked shows a pointing hand (`pointer`)
+instead, while gaps and borders keep the open hand. A closed hand (`grabbing`)
+shows once a press becomes a drag, so a click never flashes it, and
+`not-allowed` shows over a disabled cell. Set `grabCursor: false` to leave the
+cursor to the page.
+
 ## Typeface
 
 The default `theme.font` is IBM Plex Mono, falling back to the system monospace: the library doesn't load fonts,
@@ -206,9 +216,18 @@ An item with a single section is framed and labelled like any other, so its
 name still shows. `sectionFrame: 'open'` trims the
 frame to what the labels need: padding along the top only, a dotted top edge,
 and the dividers, without the outline down the sides and along the bottom.
-Labels stay within two-thirds of their section's width. Complete names or
-explicit `shortLabel` values appear only when they fit; truncated name fragments
-are hidden. Chapter ranges appear with more padding at closer zoom.
+At overview zoom, labels stay within two-thirds of their section's width.
+Complete names or explicit `shortLabel` values appear only when they fit;
+truncated name fragments are hidden. Chapter ranges appear with more padding at
+closer zoom.
+
+Once cell numbers are legible (`markType: 'number'` past `numberMinPx`), a
+label may run along the border past its section, up to the item's edge or the
+next label. The section being looked at (the inspected one, else the one under
+the centre of the view) is labelled first, so it wins any crowding; if even its
+shortest name doesn't fit, it is shortened at a word with "…". When zooming in
+takes its top border off the view, its label is pinned to the top of the view
+until the section itself scrolls away.
 `sectionLabelSize` overrides their font size in px (default 10, or 11 in phone-sized containers); larger labels need
 deeper padding on screen before they show, so raise `sectionPadding` with it.
 

@@ -92,3 +92,43 @@ test('touch press emphasis clears for panning while taps still select', () => {
   map.onPointerCancel(event(6));
   assert.equal(map.state.selected, null);
 });
+
+test('a mouse sees an open hand, a closed one only once dragging, a pointing one over legible cells', () => {
+  const { map, cells } = fixture();
+  let hovered = cells[0];
+  let legible = false;
+  Object.assign(map, {
+    pointers: new Map(), root: { style: { cursor: '' }, getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+    disabled: new Set(),
+    hitTest: () => hovered, toWorldX: (x) => x, toWorldY: (y) => y, requestRender() {}, render() {}, showTooltip() {},
+    setCamera() {}, placeCamera() {}, emit() {}, selectCell() {}, refuseCell() {}, cancelGlide() {},
+  });
+  map.isCellDisabled = (cell) => map.disabled.has(cell.id);
+  map.cellsLegible = () => legible;
+  const event = (x) => ({ pointerType: 'mouse', button: 0, pointerId: 1, clientX: x, clientY: 6 });
+  map.updateCursor();
+  assert.equal(map.root.style.cursor, 'grab');
+  // a press alone is still a click
+  map.onPointerDown(event(6));
+  assert.equal(map.root.style.cursor, 'grab');
+  map.onPointerMove(event(30));
+  assert.equal(map.root.style.cursor, 'grabbing');
+  map.onPointerUp(event(30));
+  assert.equal(map.root.style.cursor, 'grab');
+  // zoomed in: a pickable cell gets the pointing hand, a disabled one not-allowed
+  legible = true;
+  map.onPointerMove(event(7));
+  assert.equal(map.root.style.cursor, 'pointer');
+  map.disabled.add(cells[1].id);
+  hovered = cells[1];
+  map.onPointerMove(event(18));
+  assert.equal(map.root.style.cursor, 'not-allowed');
+  // off the cells: the open hand again
+  hovered = null;
+  map.onPointerMove(event(40));
+  assert.equal(map.root.style.cursor, 'grab');
+  map.options.grabCursor = false;
+  hovered = cells[0];
+  map.onPointerMove(event(6));
+  assert.equal(map.root.style.cursor, '');
+});

@@ -273,6 +273,8 @@ export type GridmapOptions = {
   selectedColours?: Record<string, string>;
   relativeMarkSize?: boolean;
   markMaxSize?: number;
+  /** Open hand over the map, pointing hand over a pickable cell once cells are legible, closed hand while dragging (default true); false leaves the cursor alone. */
+  grabCursor?: boolean;
   numberMinPx?: number;
   /** How a moved camera follows a container resize: 'auto' keeps the view's centre (the top edge for a toolbar's height change); 'screen' keeps everything where it is on screen as the edges move. Default 'auto'. */
   resizeAnchor?: 'auto' | 'screen';
